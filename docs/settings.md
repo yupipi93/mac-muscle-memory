@@ -184,6 +184,32 @@ keeps it once unlocked; only locking and unlocking again (Ctrl+Cmd+Q) releases i
 `secureInputTimer` checks every 20 s and shows an alert with that remedy, and names any other
 app that holds it for two minutes.
 
+**Secure input held by Chrome** (2026-11-30). A login page with a password field, in a window
+you are not looking at (another Chrome profile, behind other windows), can keep secure input on
+for the whole Chrome process. Find and release it without quitting Chrome:
+
+```bash
+# 1. Who holds it (empty output = nobody, the shortcuts work)
+ioreg -l -w 0 | grep -o '"kCGSSessionSecureInputPID"=[0-9]*' | sort -u
+ps -o pid,lstart,command -p <pid>
+
+# 2. If it is Chrome: list the windows of every profile. Chrome's own AppleScript dictionary
+#    only sees the windows of one profile; System Events sees them all.
+osascript -e 'tell application "System Events" to get name of every window of process "Google Chrome"'
+
+# 3. Close the window whose title is a login or SSO page (accounts., sso., login, authorize)
+osascript -e 'tell application "System Events" to tell process "Google Chrome"
+  set w to first window whose name starts with "<start of that title>"
+  click (first button of w whose subrole is "AXCloseButton")
+end tell'
+
+# 4. Check again: step 1 must print nothing
+```
+
+If no window looks like a login, click outside the password field or quit Chrome with Cmd+Q
+(it restores the tabs). Never kill the PID: Chrome is not the only thing that can hold secure
+input, and a pattern kill can hit security software.
+
 **Copy and cut through the Edit menu in Cursor** (2026-11-11). Inside a Cursor webview (the
 Claude Code prompt, for one) a Cmd+C or Cmd+X keystroke copies nothing, synthetic or not, while
 Cmd+V pastes. The keybinding troubleshooting log shows Cmd+A arriving and Cmd+C never reaching
