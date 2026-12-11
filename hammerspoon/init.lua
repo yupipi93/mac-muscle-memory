@@ -462,6 +462,11 @@ end)
 --
 -- Para recuperar el comportamiento normal en una app basta con volver a ponerla en la lista:
 --   CLIPBOARD_PASSTHROUGH_APPS = { ["Terminal"] = true, ["iTerm2"] = true, ["Cursor"] = true }
+--
+-- Desde 2026-12-11 Karabiner-Elements (karabiner/karabiner.json) hace antes los cambios simples
+-- (Ctrl+C/V/X/Z/A/B, Ctrl+flechas, Ctrl+Retroceso), porque con la entrada segura puesta esta tap
+-- no ve el teclado. Con Karabiner activo aqui solo llegan Cmd+C/X (el menu de Cursor, abajo) y
+-- Ctrl+Shift+V; lo de esta tabla queda de reserva si Karabiner no esta corriendo.
 local CLIPBOARD_REMAP_ENABLED = true
 local CLIPBOARD_PASSTHROUGH_APPS = {}
 

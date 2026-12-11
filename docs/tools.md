@@ -9,11 +9,32 @@ wires up all of it; the permissions macOS reserves for a human are in `manual-st
 | [Hammerspoon](#hammerspoon) | runs every custom shortcut | `brew install --cask hammerspoon` | `hammerspoon/init.lua` | Accessibility, Screen Recording |
 | [noswoosh](#noswoosh) | switches desktops in ~130 ms instead of ~1.2 s | `apply.sh`, pinned release, checksum verified | none | nothing extra, runs as a child of Hammerspoon |
 | [spaceswitch](#spaceswitch) | fires the native desktop shortcut from code | `apply.sh`, compiled from `helper/spaceswitch.c` | `helper/spaceswitch.c` | nothing extra |
+| [Karabiner-Elements](#karabiner-elements) | Ctrl+C / V / X / Z / A / B, Ctrl+Arrow and Ctrl+Backspace below the event-tap layer, so they survive secure input | `brew install --cask karabiner-elements` (needs admin) | `karabiner/karabiner.json` | admin to install, driver extension approval, Input Monitoring |
 | [Ghostty](#ghostty) | terminal with Linux-style shortcuts | `brew install --cask ghostty` | `ghostty/config` | nothing |
 | [MesloLGS Nerd Font](#ghostty) | terminal font with prompt glyphs | `brew install --cask font-meslo-lg-nerd-font` | referenced by `ghostty/config` | nothing |
 | [GNU nano](#gnu-nano) | terminal editor with line numbers and colours | `brew install nano` | `nano/nanorc` | nothing |
 | Cursor | editor; only its keybindings live here, see `settings.md` | installed by hand | `cursor/keybindings.json` | nothing |
 | [cliclick](#cliclick) | manual debugging only | `brew install cliclick` | none | Accessibility when run from Hammerspoon |
+
+## Karabiner-Elements
+
+Added on 2026-12-11. Until then this table listed it under "not installed on purpose": every
+remap was a Hammerspoon event tap. But secure input (a password field anywhere, a terminal
+option, `loginwindow` after an unlock) hides the keyboard from every event tap, so Ctrl+C / V
+died at random, "once yes, once no", with nothing to fix in `init.lua`. Karabiner rewrites the
+key in its own virtual keyboard driver, before any tap and before secure input applies.
+
+It owns only the plain key swaps: Ctrl+C / V / X / Z / A / B to Cmd, Ctrl+Arrow (with or
+without Shift) and Ctrl+Backspace to Option. Everything that needs app awareness stays in
+Hammerspoon, and the two layers stack: Karabiner turns Ctrl+C into Cmd+C, and Hammerspoon's
+Cursor rule then clicks Edit > Copy for that Cmd+C as before. Ctrl+Shift+V (paste without
+formatting) is left alone so Hammerspoon keeps handling it. Hammerspoon's own Ctrl remaps stay
+as the fallback when Karabiner is not running; with it running they never see a Ctrl+C.
+
+`apply.sh` links the whole `karabiner/` folder to `~/.config/karabiner` (Karabiner's own advice:
+link the folder, not the file, or it stops noticing edits). It reloads the file on save.
+Installing needs admin rights; the first launch asks to approve its driver extension and to
+grant Input Monitoring (`manual-steps.md`).
 
 ## Hammerspoon
 
@@ -145,7 +166,6 @@ because it is handy for poking at the UI by hand.
 
 | Idea | Why not |
 |------|---------|
-| Karabiner-Elements | Every remap here needs app awareness or actions beyond a key swap, which Hammerspoon covers. A second input layer would only add a place for conflicts. |
 | yabai with its scripting addition | Needs System Integrity Protection partly disabled. |
 | Per-display Spaces | Would fix several broken APIs, but every monitor must show the same desktop. Ruled out permanently. |
 | Passwordless sudo | A standing security hole for a small convenience. |

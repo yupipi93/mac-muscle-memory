@@ -177,7 +177,9 @@ nothing". `tapWatchdog` re-enables any stopped tap every 3 seconds.
 
 **Secure input.** While a password field (or an app with secure keyboard entry, such as a
 terminal option) holds secure input, no event tap sees the keyboard, so Ctrl+C reaches the app
-as Ctrl+C. Nothing can work around that. Check it with
+as Ctrl+C. No tap can work around that, which is why the plain swaps also live in
+Karabiner-Elements since 2026-12-11 (`docs/tools.md`): its driver rewrites Ctrl+C before secure
+input applies, so copy and paste keep working while it is on. Check it with
 `hs -c 'return hs.eventtap.isSecureInputEnabled()'` and see who holds it with
 `ioreg -d1 -l -w0 | grep kCGSSessionSecureInputPID`. After a screen lock `loginwindow` sometimes
 keeps it once unlocked; only locking and unlocking again (Ctrl+Cmd+Q) releases it.

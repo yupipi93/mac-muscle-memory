@@ -51,6 +51,18 @@ hs -c "#hs.spaces.spacesForScreen(hs.screen.mainScreen())"
 `killall Dock` is not enough. Log out and back in, or reboot, then confirm the desktop switch
 animation is actually shorter.
 
+## 5. Approve Karabiner-Elements
+
+Installing it needs admin rights. On its first launch:
+
+1. System Settings > General > Login Items & Extensions > Driver Extensions: enable
+   **Karabiner-DriverKit-VirtualHIDDevice**.
+2. System Settings > Privacy & Security > Input Monitoring: enable **karabiner_grabber** and
+   **Karabiner-Core-Service** (whichever names it shows).
+
+Verify: with a password field focused somewhere, Ctrl+C / Ctrl+V still copy and paste in
+another app, and `Karabiner-EventViewer` shows Ctrl+C leaving as Cmd+C.
+
 ## Optional, only if needed
 
 ### Grant the terminal Accessibility
