@@ -355,6 +355,10 @@ assuming the code is wrong.**
 
 ### What replaces it
 
+Since 2026-12-11 Karabiner-Elements catches Cmd+Shift+3 first and runs
+`hs -c 'screenshotCrop()'`, so the key also works while secure input hides the keyboard from
+event taps; the tap below stays as the fallback when Karabiner is not running.
+
 `hammerspoon/init.lua` consumes Cmd+Shift+3 and captures to a file, then loads that file onto
 the clipboard. **Both outputs, every time**, with the shutter sound.
 

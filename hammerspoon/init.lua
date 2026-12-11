@@ -875,6 +875,14 @@ screenshotTap = hs.eventtap.new({ hs.eventtap.event.types.keyDown }, function(ev
     local flags = event:getFlags()
     if not (flags.cmd and flags.shift) or flags.ctrl or flags.alt or flags.fn then return false end
 
+    screenshotCrop()
+    return true
+end)
+
+-- Recortar, guardar y copiar. Global: desde 2026-12-11 Karabiner-Elements se queda la tecla
+-- Imprimir pantalla (Cmd+Shift+3) y llama a esto con `hs -c 'screenshotCrop()'`, porque con la
+-- entrada segura puesta screenshotTap no ve el teclado. La tap queda de reserva sin Karabiner.
+function screenshotCrop()
     local path = screenshotPath()
     local args = { "-i" }
     if not SCREENSHOT_SOUND then args[#args + 1] = "-x" end
@@ -887,8 +895,8 @@ screenshotTap = hs.eventtap.new({ hs.eventtap.event.types.keyDown }, function(ev
         end
         copyShotToPasteboard(path)
     end)
-    return true
-end)
+    return path
+end
 
 screenshotTap:start()
 
