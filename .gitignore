@@ -5,3 +5,7 @@ helper/spaceswitch.py
 
 # Private, per-machine data: never committed. See personal.example/.
 personal/
+
+# Karabiner writes these next to karabiner.json.
+karabiner/automatic_backups/
+karabiner/assets/

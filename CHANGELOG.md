@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-11
+
+### Added
+
+- Karabiner-Elements for Ctrl+C / V / X / Z / A / B, Ctrl+Arrow and Ctrl+Backspace. Secure
+  input hid the keyboard from Hammerspoon at random, so copy and paste worked once yes, once no;
+  Karabiner rewrites the keys in its driver, where secure input does not reach. Hammerspoon keeps
+  the app-aware parts (Cursor's Edit menu copy, Ctrl+Shift+V) and stays as the fallback.
+
 ## 2026-11-28
 
 ### Added
