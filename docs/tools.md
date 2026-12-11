@@ -32,7 +32,14 @@ formatting) is left alone so Hammerspoon keeps handling it.
 
 Print Screen (the keyboard sends Cmd+Shift+3) goes the same way since the same day: Karabiner
 consumes it and runs `hs -c 'screenshotCrop()'`, so the crop, save and copy run in Hammerspoon
-without its tap having to see the key. Hammerspoon's own Ctrl remaps stay
+without its tap having to see the key.
+
+Window placement moved too (same day, after a regression): Karabiner's Ctrl+Arrow comes out as
+Option+Arrow from its virtual keyboard, and Hammerspoon's `tileTap` cannot tell that from the
+real Win (Option) key, so jumping by word moved windows. Karabiner now owns Win+Arrow (place the
+window) and Win+Shift+Arrow (next monitor) and calls `windowKeys.tile` / `windowKeys.screen`;
+`tileTap` stands aside while `Karabiner-Core-Service` runs (checked every 15 s). Every
+`shell_command` goes through `karabiner/hs-call.sh`, which kills a stuck `hs` call after 3 s. Hammerspoon's own Ctrl remaps stay
 as the fallback when Karabiner is not running; with it running they never see a Ctrl+C.
 
 `apply.sh` links the whole `karabiner/` folder to `~/.config/karabiner` (Karabiner's own advice:

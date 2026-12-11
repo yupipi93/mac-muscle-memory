@@ -407,7 +407,22 @@ local TILE_KEYS = {
 }
 local OWN_PID = hs.processInfo.processID
 
+-- Con Karabiner-Elements corriendo (2026-12-11) esta tap se aparta: Karabiner convierte Ctrl+flecha
+-- en Option+flecha desde su teclado virtual, y aqui no se distingue de la tecla Windows (Option)
+-- de verdad; las ventanas se movian al saltar palabras. Karabiner se queda la tecla Windows+flecha
+-- y llama a windowKeys por `hs -c`, lo que ademas funciona con la entrada segura puesta.
+karabinerRunning = false
+local function refreshKarabinerRunning()
+    local out = hs.execute("/usr/bin/pgrep -x Karabiner-Core-Service") or ""
+    karabinerRunning = out:match("%d") ~= nil
+end
+refreshKarabinerRunning()
+karabinerTimer = hs.timer.doEvery(15, refreshKarabinerRunning)
+
+windowKeys = { tile = tileWindow, screen = moveWindowToScreen }
+
 tileTap = hs.eventtap.new({ hs.eventtap.event.types.keyDown }, function(event)
+    if karabinerRunning then return false end
     local where = TILE_KEYS[event:getKeyCode()]
     if not where then return false end
     local f = event:getFlags()
