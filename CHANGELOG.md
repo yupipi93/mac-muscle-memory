@@ -8,6 +8,8 @@
   input hid the keyboard from Hammerspoon at random, so copy and paste worked once yes, once no;
   Karabiner rewrites the keys in its driver, where secure input does not reach. Hammerspoon keeps
   the app-aware parts (Cursor's Edit menu copy, Ctrl+Shift+V) and stays as the fallback.
+- Print Screen through Karabiner too: it catches Cmd+Shift+3 and calls Hammerspoon's
+  `screenshotCrop()` over `hs -c`, so the crop-save-copy works while secure input is on.
 
 ## 2026-11-28
 

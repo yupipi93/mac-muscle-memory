@@ -28,6 +28,12 @@
                             { "type": "basic", "from": { "key_code": "right_arrow", "modifiers": { "mandatory": ["control"], "optional": ["shift"] } }, "to": [{ "key_code": "right_arrow", "modifiers": ["left_option"] }] },
                             { "type": "basic", "from": { "key_code": "delete_or_backspace", "modifiers": { "mandatory": ["control"] } }, "to": [{ "key_code": "delete_or_backspace", "modifiers": ["left_option"] }] }
                         ]
+                    },
+                    {
+                        "description": "Print Screen (it sends Cmd+Shift+3) crops, saves and copies through Hammerspoon, also while secure input is on",
+                        "manipulators": [
+                            { "type": "basic", "from": { "key_code": "3", "modifiers": { "mandatory": ["command", "shift"] } }, "to": [{ "shell_command": "/opt/homebrew/bin/hs -c 'screenshotCrop()'" }] }
+                        ]
                     }
                 ]
             }

@@ -28,7 +28,11 @@ It owns only the plain key swaps: Ctrl+C / V / X / Z / A / B to Cmd, Ctrl+Arrow 
 without Shift) and Ctrl+Backspace to Option. Everything that needs app awareness stays in
 Hammerspoon, and the two layers stack: Karabiner turns Ctrl+C into Cmd+C, and Hammerspoon's
 Cursor rule then clicks Edit > Copy for that Cmd+C as before. Ctrl+Shift+V (paste without
-formatting) is left alone so Hammerspoon keeps handling it. Hammerspoon's own Ctrl remaps stay
+formatting) is left alone so Hammerspoon keeps handling it.
+
+Print Screen (the keyboard sends Cmd+Shift+3) goes the same way since the same day: Karabiner
+consumes it and runs `hs -c 'screenshotCrop()'`, so the crop, save and copy run in Hammerspoon
+without its tap having to see the key. Hammerspoon's own Ctrl remaps stay
 as the fallback when Karabiner is not running; with it running they never see a Ctrl+C.
 
 `apply.sh` links the whole `karabiner/` folder to `~/.config/karabiner` (Karabiner's own advice:
