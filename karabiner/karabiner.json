@@ -30,9 +30,20 @@
                         ]
                     },
                     {
+                        "description": "Win (Option)+Arrow places windows and Win+Shift+Arrow moves them to the next monitor, through Hammerspoon",
+                        "manipulators": [
+                            { "type": "basic", "from": { "key_code": "left_arrow", "modifiers": { "mandatory": ["option"] } }, "to": [{ "shell_command": "~/.config/karabiner/hs-call.sh 'windowKeys.tile(\"left\")'" }] },
+                            { "type": "basic", "from": { "key_code": "right_arrow", "modifiers": { "mandatory": ["option"] } }, "to": [{ "shell_command": "~/.config/karabiner/hs-call.sh 'windowKeys.tile(\"right\")'" }] },
+                            { "type": "basic", "from": { "key_code": "up_arrow", "modifiers": { "mandatory": ["option"] } }, "to": [{ "shell_command": "~/.config/karabiner/hs-call.sh 'windowKeys.tile(\"max\")'" }] },
+                            { "type": "basic", "from": { "key_code": "down_arrow", "modifiers": { "mandatory": ["option"] } }, "to": [{ "shell_command": "~/.config/karabiner/hs-call.sh 'windowKeys.tile(\"restore\")'" }] },
+                            { "type": "basic", "from": { "key_code": "left_arrow", "modifiers": { "mandatory": ["option", "shift"] } }, "to": [{ "shell_command": "~/.config/karabiner/hs-call.sh 'windowKeys.screen(-1)'" }] },
+                            { "type": "basic", "from": { "key_code": "right_arrow", "modifiers": { "mandatory": ["option", "shift"] } }, "to": [{ "shell_command": "~/.config/karabiner/hs-call.sh 'windowKeys.screen(1)'" }] }
+                        ]
+                    },
+                    {
                         "description": "Print Screen (it sends Cmd+Shift+3) crops, saves and copies through Hammerspoon, also while secure input is on",
                         "manipulators": [
-                            { "type": "basic", "from": { "key_code": "3", "modifiers": { "mandatory": ["command", "shift"] } }, "to": [{ "shell_command": "/opt/homebrew/bin/hs -c 'screenshotCrop()'" }] }
+                            { "type": "basic", "from": { "key_code": "3", "modifiers": { "mandatory": ["command", "shift"] } }, "to": [{ "shell_command": "~/.config/karabiner/hs-call.sh 'screenshotCrop()'" }] }
                         ]
                     }
                 ]

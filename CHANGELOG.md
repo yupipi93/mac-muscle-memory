@@ -11,6 +11,12 @@
 - Print Screen through Karabiner too: it catches Cmd+Shift+3 and calls Hammerspoon's
   `screenshotCrop()` over `hs -c`, so the crop-save-copy works while secure input is on.
 
+### Fixed
+
+- Ctrl+Arrow moved windows instead of jumping by word once Karabiner was on: its Option+Arrow
+  looked like the Win key to Hammerspoon. Win+Arrow and Win+Shift+Arrow now go through
+  Karabiner, and Hammerspoon's window tap stands aside while Karabiner runs.
+
 ## 2026-11-28
 
 ### Added
