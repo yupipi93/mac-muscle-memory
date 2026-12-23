@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-23
+
+### Fixed
+
+- Update Cursor refused Cursor 3.36.4 with "no executable": that release's zip holds the bundle
+  as `Grok Build.app`, and the script only looked for `Cursor.app`. It now takes the single app
+  in the zip whatever its name, runs the same signature, Team ID, bundle id and version checks,
+  and installs it as `Cursor.app`. A zip with no app or several is refused.
+- `tests/cursor-update.test.sh` looked for its fake apps under `/var/...` while `ps` shows
+  `/private/var/...`, so checks failed and the apps stayed open in the Dock. It uses the
+  physical path, and cleans up when interrupted too. Now 21 scenarios, 128 checks.
+
 ## 2026-12-11
 
 ### Added
@@ -198,6 +210,29 @@ switch still medians 130 ms.
 ## 2026-11-09, middle click pastes the clipboard (#3)
 
 - `middleClickPasteTap`: a middle click is Cmd+V in every app. See `docs/settings.md`.
+
+## 2026-10-16, Update Cursor: a button for keeping Cursor updatable without admin rights
+
+- **Added** `bin/cursor-update.sh` and `~/Applications/Update Cursor.app` (built by
+  `bin/build-update-cursor-app.sh`, wired into `apply.sh`). Without admin rights, Cursor's
+  own updater cannot write `/Applications`, and its authorization dialog appears before
+  just-in-time elevation can be turned on. The button puts a user-owned Cursor in
+  `~/Applications`, after which the built-in updater needs no password, and updates on demand.
+- **Fixed, the same day: the first version broke Cursor.** Its "move" step ran `chown -R` on the
+  moved bundle; macOS App Management refused it on every file, the step had no undo, Cursor was
+  not reopened, and the message claimed the old version was still in place. Cursor ended up
+  closed, at a new path, owned by root. Rewritten around rules that keep Cursor working
+  whatever fails: nothing inside an installed bundle is changed (the new one is a fresh copy
+  owned by the user), renames are journaled and undone on any failure, the new Cursor must be
+  seen running or the old one comes back, old copies are deleted only after that, and every
+  message reads the state from disk. Detail in `docs/tools.md`.
+- **Added** `tests/cursor-update.test.sh`: 19 scenarios, 114 checks, on fake apps, with failures
+  injected at every step. They caught two more bugs before release: `ps | grep -q` under
+  `pipefail` reported a running Cursor as closed (so it would not have been closed before the
+  swap), and a false "not entirely yours" warning during macOS's first-launch assessment.
+- Verified on the real machine without changing anything: `--check` and `--dry-run` plan and
+  verify the fix for its current state. The real swap needs admin rights and closes Cursor, so it
+  is the owner's to run; see `OPEN-ITEMS.md`.
 
 ## 2026-10-08, Ctrl+C / Ctrl+V reach Spotlight and Save panels; middle-click paste removed
 

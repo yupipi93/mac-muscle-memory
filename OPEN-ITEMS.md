@@ -49,5 +49,16 @@ Detail in `docs/macos-27-notes.md`, "Where to grab".
 it here. A verify-and-retry loop stays rejected: a failed retry inside a tab strip is
 destructive.
 
+## 4. Update Cursor: does Cursor now update itself?
+
+**Status:** open since 2026-10-16.
+
+The first real run of the rewrite worked on 2026-12-23 (3.25.6 to 3.36.4): one user-owned Cursor
+in `~/Applications`, running, nothing left in `/Applications`. An old copy it was not allowed to
+delete stayed in `~/Library/Caches/cursor-update/retired-*`, and the app said so.
+
+Still to confirm: that Cursor's own updater installs the next release with no password. Only
+observable when Cursor ships a new version.
+
 Machine-specific items (this keyboard, this desktop layout) live in `personal/open-items.md`,
 which git ignores.
