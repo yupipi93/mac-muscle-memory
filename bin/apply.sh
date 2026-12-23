@@ -71,6 +71,13 @@ else
     ok "Hammerspoon installed"
 fi
 
+# Karabiner-Elements: Ctrl+C / V and the word keys survive secure input. Its pkg needs admin.
+if [ -d /Applications/Karabiner-Elements.app ]; then
+    ok "Karabiner-Elements already installed"
+else
+    brew install --cask karabiner-elements || warn "Karabiner-Elements needs admin rights, install it by hand"
+fi
+
 # Ghostty, the terminal, plus the Nerd Font its config asks for. See docs/tools.md.
 if [ -d /Applications/Ghostty.app ]; then
     ok "Ghostty already installed"
@@ -176,6 +183,11 @@ say "Config files"
 link_config "$REPO/hammerspoon/init.lua" "$HOME/.hammerspoon/init.lua" "Hammerspoon init.lua"
 link_config "$REPO/ghostty/config" "$HOME/.config/ghostty/config" "Ghostty config"
 link_config "$REPO/nano/nanorc" "$HOME/.nanorc" "nano config"
+link_config "$REPO/karabiner" "$HOME/.config/karabiner" "Karabiner config folder"
+# Cursor keybindings: the two-step fix for a missing Claude Code icon. See docs/settings.md.
+if [ -d /Applications/Cursor.app ]; then
+    link_config "$REPO/cursor/keybindings.json" "$HOME/Library/Application Support/Cursor/User/keybindings.json" "Cursor keybindings"
+fi
 # Ghostty also reads this second location and it wins over the first. Keep it out of the way
 # so the repo file is the only source of truth.
 GHOSTTY_AS="$HOME/Library/Application Support/com.mitchellh.ghostty/config"
@@ -199,6 +211,20 @@ else
     warn "Hammerspoon is not running, start it and it will pick up the linked config"
 fi
 
+say "Apps opened at login"
+# System Events login items. Idempotent: an app already in the list is skipped.
+for app in "/Applications/Microsoft Outlook.app" "/Applications/Microsoft Teams.app"; do
+    name=$(basename "$app" .app)
+    if [ ! -d "$app" ]; then
+        warn "$name is not installed, skipped"
+    elif osascript -e 'tell application "System Events" to get the name of every login item' 2>/dev/null | tr ',' '\n' | sed 's/^ *//' | grep -qx "$name"; then
+        ok "$name already opens at login"
+    else
+        osascript -e "tell application \"System Events\" to make login item at end with properties {path:\"$app\", hidden:false}" >/dev/null \
+            && ok "$name now opens at login" || warn "could not add $name to the login items"
+    fi
+done
+
 cat <<'EOF'
 
 Done with everything that can be scripted.
@@ -209,6 +235,7 @@ These still need a human, see docs/manual-steps.md:
   3. Turn on System Settings > Accessibility > Motion > Reduce motion.
   4. Create your desktops with Mission Control (F3) and the + button.
   5. Log out and back in, so the desktop switch animation setting is picked up.
+  6. Approve Karabiner-Elements' driver extension and Input Monitoring.
 
 Then run bin/capture.sh to confirm the machine matches what this repo expects.
 

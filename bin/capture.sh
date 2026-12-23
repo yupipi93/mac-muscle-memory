@@ -85,6 +85,16 @@ for pair in "$HOME/.hammerspoon/init.lua|$REPO/hammerspoon/init.lua" "$HOME/.con
         fail=$((fail + 1))
     fi
 done
+if [ -d /Applications/Cursor.app ]; then
+    target="$HOME/Library/Application Support/Cursor/User/keybindings.json"
+    if [ -L "$target" ] && [ "$(readlink "$target")" = "$REPO/cursor/keybindings.json" ]; then
+        printf '  ok    %-46s -> repo\n' "Cursor keybindings.json"
+        pass=$((pass + 1))
+    else
+        printf '  DRIFT %-46s not linked to this repo\n' "Cursor keybindings.json"
+        fail=$((fail + 1))
+    fi
+fi
 if [ -d /Applications/Ghostty.app ]; then
     printf '  ok    %-46s installed\n' "Ghostty.app"
 else
@@ -96,7 +106,7 @@ printf '\n\033[1mHammerspoon runtime\033[0m\n'
 if command -v hs >/dev/null 2>&1 && pgrep -x Hammerspoon >/dev/null 2>&1; then
     printf '  %-52s %s\n' "accessibility granted"   "$(hsq 'hs.accessibilityState()')"
     printf '  %-52s %s\n' "launches at login"       "$(hsq 'hs.autoLaunch()')"
-    printf '  %-52s %s\n' "dock scroll tap active"  "$(hsq 'dockScrollTap:isEnabled()')"
+    printf '  %-52s %s\n' "dock scroll tap active" "$(hsq 'return dockScrollTap and dockScrollTap:isEnabled() or "off"')"
     printf '  %-52s %s\n' "clipboard tap active"    "$(hsq 'clipboardTap:isEnabled()')"
     printf '  %-52s %s\n' "screenshot tap active"   "$(hsq 'screenshotTap:isEnabled()')"
     printf '  %-52s %s\n' "hotkeys registered"      "$(hsq 'return #hs.hotkey.getHotkeys()')"

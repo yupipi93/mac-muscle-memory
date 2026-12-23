@@ -44,17 +44,24 @@ Provides:
 
 - **Scroll over the Dock to change desktop.** Wheel up goes to the previous desktop, wheel
   down to the next, matching the Ubuntu behaviour the user is used to. The event is consumed
-  so macOS does not also fire its own App Expose.
+  so macOS does not also fire its own App Expose. `DOCK_SCROLL_ENABLED = false` removes the
+  tap and leaves the wheel stock.
 - **Ctrl+Cmd+Shift+Left / Right** (Ctrl+Shift+Left / Right until 2026-09-24) move the focused
   window to the adjacent desktop and
   follow it.
 - **Option+Shift+Left / Right** (Win+Shift on a Windows keyboard) move the focused window to the adjacent monitor.
+- **Private modules.** Every `*.lua` in `<repo>/personal/hammerspoon/` (gitignored) is loaded
+  last, in alphabetical order, for things that only make sense on this machine (own paths,
+  work tools). A module that fails raises an alert and is logged; the rest of the config keeps
+  running. `hs -c 'return hs.inspect(personalModules)'` shows what loaded. Template:
+  `personal.example/hammerspoon/README.md`.
 
 Tunables at the top of the file:
 
 | Constant | Default | Meaning |
 |----------|---------|---------|
-| `SCROLL_INVERT` | `false` | Flip if the scroll direction feels backwards |
+| `DOCK_SCROLL_ENABLED` | `true` | Scroll over the Dock to change desktop. `false` leaves the mouse wheel stock. |
+| `SCROLL_INVERT` | `false` | Flip if the Dock scroll direction feels backwards |
 | `SCROLL_COOLDOWN` | `0.28` | Minimum seconds between desktop changes. One wheel notch emits several events, so without this it would skip several desktops. |
 | `DOCK_FALLBACK_STRIP` | `6` | Height in px of the hot zone when the Dock is set to auto-hide and therefore reserves no screen space |
 | `HINT_ENABLED` | `true` | Draws a directional sweep on every desktop change. Set to `false` for a bare instant switch. |
@@ -170,8 +177,57 @@ nothing". `tapWatchdog` re-enables any stopped tap every 3 seconds.
 
 **Secure input.** While a password field (or an app with secure keyboard entry, such as a
 terminal option) holds secure input, no event tap sees the keyboard, so Ctrl+C reaches the app
-as Ctrl+C. Nothing can work around that. Check it with
-`hs -c 'return hs.eventtap.isSecureInputEnabled()'`.
+as Ctrl+C. No tap can work around that, which is why the plain swaps also live in
+Karabiner-Elements since 2026-12-11 (`docs/tools.md`): its driver rewrites Ctrl+C before secure
+input applies, so copy and paste keep working while it is on. Check it with
+`hs -c 'return hs.eventtap.isSecureInputEnabled()'` and see who holds it with
+`ioreg -d1 -l -w0 | grep kCGSSessionSecureInputPID`. After a screen lock `loginwindow` sometimes
+keeps it once unlocked; only locking and unlocking again (Ctrl+Cmd+Q) releases it.
+`secureInputTimer` checks every 20 s and shows an alert with that remedy, and names any other
+app that holds it for two minutes.
+
+**Secure input held by Chrome** (2026-11-30). A login page with a password field, in a window
+you are not looking at (another Chrome profile, behind other windows), can keep secure input on
+for the whole Chrome process. Find and release it without quitting Chrome:
+
+```bash
+# 1. Who holds it (empty output = nobody, the shortcuts work)
+ioreg -l -w 0 | grep -o '"kCGSSessionSecureInputPID"=[0-9]*' | sort -u
+ps -o pid,lstart,command -p <pid>
+
+# 2. If it is Chrome: list the windows of every profile. Chrome's own AppleScript dictionary
+#    only sees the windows of one profile; System Events sees them all.
+osascript -e 'tell application "System Events" to get name of every window of process "Google Chrome"'
+
+# 3. Close the window whose title is a login or SSO page (accounts., sso., login, authorize)
+osascript -e 'tell application "System Events" to tell process "Google Chrome"
+  set w to first window whose name starts with "<start of that title>"
+  click (first button of w whose subrole is "AXCloseButton")
+end tell'
+
+# 4. Check again: step 1 must print nothing
+```
+
+If no window looks like a login, click outside the password field or quit Chrome with Cmd+Q
+(it restores the tabs). Never kill the PID: Chrome is not the only thing that can hold secure
+input, and a pattern kill can hit security software.
+
+**Copy and cut through the Edit menu in Cursor** (2026-11-11). Inside a Cursor webview (the
+Claude Code prompt, for one) a Cmd+C or Cmd+X keystroke copies nothing, synthetic or not, while
+Cmd+V pastes. The keybinding troubleshooting log shows Cmd+A arriving and Cmd+C never reaching
+the keybinding service. Clicking Edit > Copy does a native Electron copy and works there, in the
+code editor and in the terminal. So for the apps in `MENU_CLIPBOARD_APPS` (only Cursor) the tap
+consumes Ctrl+C / Ctrl+X, and the native Cmd+C / Cmd+X too, and presses the menu item from a
+`hs.timer.doAfter(0)` so the Accessibility call never slows the tap. It falls back to the
+keystroke when `AXFocusedApplication` names another process (Spotlight, a Save panel). Cursor
+often answers that attribute with nil; nil counts as "the frontmost app".
+
+| Where (Cursor) | Keys | Result |
+|----------------|------|--------|
+| Claude Code prompt | Ctrl+A, Ctrl+C / Cmd+C | clipboard = prompt text (before: unchanged) |
+| Claude Code prompt | Ctrl+A, Ctrl+X, Ctrl+V | text cut, then pasted back |
+| Code editor | Ctrl+A, Ctrl+C; Ctrl+C with no selection | both lines; the current line |
+| Integrated terminal | mouse selection, Ctrl+C; Ctrl+A, Ctrl+C | the selection; the whole buffer |
 
 ### Undo, and paste without formatting
 
@@ -268,6 +324,15 @@ Ways to stop a running command now:
 VS Code family editors are affected the same way: their embedded terminal cannot be told apart
 from the editor from outside the app.
 
+### Mouse wheel
+
+**The middle click is stock macOS** (2026-11-12). The middle-click paste (2026-11-09 to
+2026-11-12) cost the middle click in too many apps: opening links in a new tab, Ghostty's
+selection paste, app-specific actions. Nothing in Hammerspoon listens to `otherMouseDown`; do
+not remap it again. The only custom wheel behaviour the owner keeps is the scroll over the Dock
+to change desktop (above). The scroll direction (`com.apple.swipescrolldirection`) is the
+owner's own System Settings choice.
+
 ## Screenshots
 
 **The Print Screen key crops the screen and copies it to the clipboard.** Ctrl+Cmd+Shift+4
@@ -290,6 +355,10 @@ assuming the code is wrong.**
 
 ### What replaces it
 
+Since 2026-12-11 Karabiner-Elements catches Cmd+Shift+3 first and runs
+`hs -c 'screenshotCrop()'`, so the key also works while secure input hides the keyboard from
+event taps; the tap below stays as the fallback when Karabiner is not running.
+
 `hammerspoon/init.lua` consumes Cmd+Shift+3 and captures to a file, then loads that file onto
 the clipboard. **Both outputs, every time**, with the shutter sound.
 
@@ -307,12 +376,47 @@ path, so it is one or the other. Hence two steps: capture to the file first, the
 with `hs.image.imageFromPath` and write it to the pasteboard. The file is the original and the
 clipboard is the copy, which is the right way round if anything fails in between.
 
+**The pasteboard gets one PNG, exactly like the native capture.** `screencapture -c` on macOS
+27.2.1 leaves a single item with only `public.png` (measured 2026-11-23); macOS converts it to
+TIFF, JPEG and the rest for apps that ask. History: until 2026-11-19 the code used
+`hs.pasteboard.writeObjects(img)`, which since 27.2.1 writes only `public.tiff`, so apps that
+want PNG pasted nothing (fixed in PR #10 by adding `public.png` after the TIFF). With the TIFF
+first, Cmd+V still failed in some apps on 2026-11-23 while right click > Paste worked, so the
+TIFF is gone and the code writes the file's own bytes as `public.png`, nothing else.
+Check after a capture: `hs -c 'return table.concat(hs.pasteboard.contentTypes(), ",")'` prints
+`public.png`.
+
 **Cancelling with Esc leaves the clipboard alone.** `screencapture` writes nothing when the
 user cancels, so the code checks the file exists before touching the pasteboard. Overwriting
 the clipboard with the previous capture would be worse than doing nothing.
 
-The file can appear a fraction of a second after the process exits, so the check retries twice
-at 100 ms before concluding the capture was cancelled.
+The file can appear a fraction of a second after the process exits, so the check polls every
+100 ms for up to 3 s before concluding the capture was cancelled (it was 0.3 s until
+2026-11-26).
+
+### Self-healing copy
+
+The copy broke three times in one week (2026-11-20 and 11-23 by macOS 27.2.1 format changes,
+11-26 with no trace left), so since 2026-11-26 every step checks itself, repairs what it can and
+logs to `~/Library/Logs/Hammerspoon/screenshots.log` (rotated at 512 KB):
+
+| Step | Check | Repair |
+|------|-------|--------|
+| After the capture | the pasteboard's `public.png` has the file's byte count | rewrite up to 3 times, then copy through a second path that does not use `hs.pasteboard` (`osascript`, `set the clipboard to (read ... as «class PNGf»)`); if both fail, an on-screen alert |
+| Every 60 s | Screen Recording and Accessibility granted, screenshot folder present | recreate the folder; a revoked permission needs a human click, so an alert at most once an hour |
+
+To diagnose a failed paste, read the log first: every key press, `screencapture` exit code,
+copy attempt, repair and the pasteboard types are there. Test hooks:
+`hs -c "return screenshotSelfHeal.health()"`, `screenshotSelfHeal.copy(<png path>)`,
+`screenshotSelfHeal.viaOsascript(<png path>)`.
+
+**Nothing listens to the paste key.** PR #12 also added a tap on Ctrl+V / Cmd+V that put the
+image back if it had vanished. On 2026-11-27 the keyboard stopped pasting captures in every
+app while right click > Paste still worked, with the PNG intact on the pasteboard and the tap
+never writing to it. With that tap stopped, Ctrl+V and Cmd+V pasted again in the same test, so
+it was removed. The mechanism was not found. The same symptom was also seen on 2026-11-23,
+before the tap existed, so the root cause may be intermittent. Next time, A/B before adding
+anything on the paste path.
 
 The filename matches the macOS convention, so keyboard captures and native-shortcut captures
 sort together in the folder.
@@ -503,6 +607,32 @@ symbolic hotkey uses Ctrl+Cmd+L, checked in `com.apple.symbolichotkeys` before b
 The macOS lock screen looks almost the same as the login window, user picture and password
 field. That makes a lock easy to mistake for a logout. The way to tell: after unlocking, the
 apps are still running with the same process ids.
+
+## Apps opened at login
+
+Microsoft Outlook and Microsoft Teams open at login, as System Events login items (System
+Settings > General > Login Items > Open at Login). Both keep their local stores fresh only while
+they run, and the local readers that sit on those stores need them open. `bin/apply.sh` adds
+them when missing and skips them when present; it does not touch the other login items.
+
+Check: `osascript -e 'tell application "System Events" to get the name of every login item'`.
+
+## Cursor: bring back a missing Claude Code icon
+
+Sometimes after Cursor starts, the Claude Code icon is missing from the sidebar. Cursor builds
+its list of sidebar entries before the extension activates, and does not rebuild it on its own.
+Moving any view to a new container forces the rebuild, so two keybindings in
+`cursor/keybindings.json` (symlinked to Cursor's user `keybindings.json` by `apply.sh`) do it.
+Both use `runCommands`, which Cursor still dispatches while a Claude webview has the focus.
+
+| Keys | Does |
+|------|------|
+| **Ctrl+Option+Cmd+1**, then Enter | `workbench.view.explorer` + `workbench.action.moveView`. The picker opens with "new panel entry" selected; Enter moves Folders there and the sidebar rebuilds, icon included. |
+| **Ctrl+Option+Cmd+2** | `workbench.action.resetViewLocations` puts Folders back, then `workbench.view.extension.claude-sessions-sidebar` and `claudeVSCodeSessionsList.focus` open the Claude Code session list. |
+
+On a Windows-layout keyboard Option is the Win key and Cmd the key labelled Alt (the dual
+labels on the card): press Ctrl+Win+Alt+1, then Ctrl+Win+Alt+2. If the picker does not open,
+click into the editor first so the focus is not in a webview.
 
 ## Settings deliberately not applied
 

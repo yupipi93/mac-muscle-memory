@@ -9,11 +9,44 @@ wires up all of it; the permissions macOS reserves for a human are in `manual-st
 | [Hammerspoon](#hammerspoon) | runs every custom shortcut | `brew install --cask hammerspoon` | `hammerspoon/init.lua` | Accessibility, Screen Recording |
 | [noswoosh](#noswoosh) | switches desktops in ~130 ms instead of ~1.2 s | `apply.sh`, pinned release, checksum verified | none | nothing extra, runs as a child of Hammerspoon |
 | [spaceswitch](#spaceswitch) | fires the native desktop shortcut from code | `apply.sh`, compiled from `helper/spaceswitch.c` | `helper/spaceswitch.c` | nothing extra |
+| [Karabiner-Elements](#karabiner-elements) | Ctrl+C / V / X / Z / A / B, Ctrl+Arrow and Ctrl+Backspace below the event-tap layer, so they survive secure input | `brew install --cask karabiner-elements` (needs admin) | `karabiner/karabiner.json` | admin to install, driver extension approval, Input Monitoring |
 | [Ghostty](#ghostty) | terminal with Linux-style shortcuts | `brew install --cask ghostty` | `ghostty/config` | nothing |
 | [MesloLGS Nerd Font](#ghostty) | terminal font with prompt glyphs | `brew install --cask font-meslo-lg-nerd-font` | referenced by `ghostty/config` | nothing |
 | [GNU nano](#gnu-nano) | terminal editor with line numbers and colours | `brew install nano` | `nano/nanorc` | nothing |
+| Cursor | editor; only its keybindings live here, see `settings.md` | installed by hand | `cursor/keybindings.json` | nothing |
 | [cliclick](#cliclick) | manual debugging only | `brew install cliclick` | none | Accessibility when run from Hammerspoon |
 | [Update Cursor](#update-cursor) | keeps Cursor updatable on an account without admin rights | `apply.sh`, built by `bin/build-update-cursor-app.sh` | `bin/cursor-update.sh`, `tests/cursor-update.test.sh` | admin rights once, to move an old copy out of `/Applications` |
+
+## Karabiner-Elements
+
+Added on 2026-12-11. Until then this table listed it under "not installed on purpose": every
+remap was a Hammerspoon event tap. But secure input (a password field anywhere, a terminal
+option, `loginwindow` after an unlock) hides the keyboard from every event tap, so Ctrl+C / V
+died at random, "once yes, once no", with nothing to fix in `init.lua`. Karabiner rewrites the
+key in its own virtual keyboard driver, before any tap and before secure input applies.
+
+It owns only the plain key swaps: Ctrl+C / V / X / Z / A / B to Cmd, Ctrl+Arrow (with or
+without Shift) and Ctrl+Backspace to Option. Everything that needs app awareness stays in
+Hammerspoon, and the two layers stack: Karabiner turns Ctrl+C into Cmd+C, and Hammerspoon's
+Cursor rule then clicks Edit > Copy for that Cmd+C as before. Ctrl+Shift+V (paste without
+formatting) is left alone so Hammerspoon keeps handling it.
+
+Print Screen (the keyboard sends Cmd+Shift+3) goes the same way since the same day: Karabiner
+consumes it and runs `hs -c 'screenshotCrop()'`, so the crop, save and copy run in Hammerspoon
+without its tap having to see the key.
+
+Window placement moved too (same day, after a regression): Karabiner's Ctrl+Arrow comes out as
+Option+Arrow from its virtual keyboard, and Hammerspoon's `tileTap` cannot tell that from the
+real Win (Option) key, so jumping by word moved windows. Karabiner now owns Win+Arrow (place the
+window) and Win+Shift+Arrow (next monitor) and calls `windowKeys.tile` / `windowKeys.screen`;
+`tileTap` stands aside while `Karabiner-Core-Service` runs (checked every 15 s). Every
+`shell_command` goes through `karabiner/hs-call.sh`, which kills a stuck `hs` call after 3 s. Hammerspoon's own Ctrl remaps stay
+as the fallback when Karabiner is not running; with it running they never see a Ctrl+C.
+
+`apply.sh` links the whole `karabiner/` folder to `~/.config/karabiner` (Karabiner's own advice:
+link the folder, not the file, or it stops noticing edits). It reloads the file on save.
+Installing needs admin rights; the first launch asks to approve its driver extension and to
+grant Input Monitoring (`manual-steps.md`).
 
 ## Hammerspoon
 
@@ -90,6 +123,9 @@ combination now switches desktops system-wide, so it no longer reaches Ghostty. 
 instead, or bind `resize_split` to something else in `ghostty/config`.
 
 Font: MesloLGS Nerd Font Mono, 13 pt, so prompt themes that use Nerd Font glyphs render.
+
+Selecting text copies it to the system clipboard too (`copy-on-select = clipboard`). The middle
+click is Ghostty's own: it pastes Ghostty's selection. See "Mouse wheel" in `docs/settings.md`.
 
 Ghostty on macOS also reads `~/Library/Application Support/com.mitchellh.ghostty/config`, and that
 file wins over the first. `apply.sh` moves it aside so the repo file is the only source of truth.
@@ -222,7 +258,6 @@ The app carries its own copy of the script. After editing `bin/cursor-update.sh`
 
 | Idea | Why not |
 |------|---------|
-| Karabiner-Elements | Every remap here needs app awareness or actions beyond a key swap, which Hammerspoon covers. A second input layer would only add a place for conflicts. |
 | yabai with its scripting addition | Needs System Integrity Protection partly disabled. |
 | Per-display Spaces | Would fix several broken APIs, but every monitor must show the same desktop. Ruled out permanently. |
 | Passwordless sudo | A standing security hole for a small convenience. |

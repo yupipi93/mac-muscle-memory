@@ -140,6 +140,7 @@ Tunables sit at the top of the relevant block in [`hammerspoon/init.lua`](hammer
 | `HINT_DURATION` | `0.114` | length of the directional sweep drawn on desktop switch |
 | `SCREENSHOT_SOUND` | `true` | shutter sound on Print Screen |
 | `FINDER_DELETE_ENABLED` | `true` | Delete and Shift+Delete in Finder |
+| `DOCK_SCROLL_ENABLED` | `true` | scroll over the Dock to change desktop; `false` keeps the wheel stock |
 | `SCROLL_INVERT` | `false` | flip the Dock scroll direction |
 
 Every setting and the reason behind it: [`docs/settings.md`](docs/settings.md).
@@ -178,6 +179,7 @@ bin/capture.sh           drift check against what this repo expects
 bin/measure-switch.sh    time a desktop switch
 hammerspoon/init.lua     every custom shortcut, symlinked to ~/.hammerspoon/init.lua
 ghostty/config           terminal config, symlinked to ~/.config/ghostty/config
+cursor/keybindings.json  Cursor shortcuts, symlinked to Cursor's user keybindings.json
 helper/spaceswitch.c     tiny injector for the native desktop shortcut
 docs/                    everything above, plus the shortcut card and its screenshot
 personal.example/        template for personal/, your gitignored private notes

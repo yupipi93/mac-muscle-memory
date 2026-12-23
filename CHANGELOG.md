@@ -1,5 +1,91 @@
 # Changelog
 
+## 2026-12-23
+
+### Fixed
+
+- Update Cursor refused Cursor 3.36.4 with "no executable": that release's zip holds the bundle
+  as `Grok Build.app`, and the script only looked for `Cursor.app`. It now takes the single app
+  in the zip whatever its name, runs the same signature, Team ID, bundle id and version checks,
+  and installs it as `Cursor.app`. A zip with no app or several is refused.
+- `tests/cursor-update.test.sh` looked for its fake apps under `/var/...` while `ps` shows
+  `/private/var/...`, so checks failed and the apps stayed open in the Dock. It uses the
+  physical path, and cleans up when interrupted too. Now 21 scenarios, 128 checks.
+
+## 2026-12-11
+
+### Added
+
+- Karabiner-Elements for Ctrl+C / V / X / Z / A / B, Ctrl+Arrow and Ctrl+Backspace. Secure
+  input hid the keyboard from Hammerspoon at random, so copy and paste worked once yes, once no;
+  Karabiner rewrites the keys in its driver, where secure input does not reach. Hammerspoon keeps
+  the app-aware parts (Cursor's Edit menu copy, Ctrl+Shift+V) and stays as the fallback.
+- Print Screen through Karabiner too: it catches Cmd+Shift+3 and calls Hammerspoon's
+  `screenshotCrop()` over `hs -c`, so the crop-save-copy works while secure input is on.
+
+### Fixed
+
+- Ctrl+Arrow moved windows instead of jumping by word once Karabiner was on: its Option+Arrow
+  looked like the Win key to Hammerspoon. Win+Arrow and Win+Shift+Arrow now go through
+  Karabiner, and Hammerspoon's window tap stands aside while Karabiner runs.
+
+## 2026-11-28
+
+### Added
+
+- A warning when secure input stays on: if `loginwindow` keeps it after an unlock (every
+  shortcut goes dead at once), Hammerspoon says to lock and unlock the screen; another app that
+  holds it for two minutes is named. Checked every 20 s and 5 s after each unlock.
+
+## 2026-11-27
+
+### Removed
+
+- The paste guard from 2026-11-26 (a tap on Ctrl+V / Cmd+V): with it on, the keyboard stopped
+  pasting captures in every app while right click > Paste worked; with it off, both keys pasted.
+
+## 2026-11-26
+
+### Added
+
+- The Print Screen key repairs its own clipboard copy: it verifies the PNG after copying,
+  retries, falls back to `osascript`, puts the image back if it vanished before a paste, checks
+  the Screen Recording and Accessibility permissions every minute, and logs every step to
+  `~/Library/Logs/Hammerspoon/screenshots.log`. The wait for the file grew from 0.3 s to 3 s.
+
+## 2026-11-20
+
+### Fixed
+
+- The Print Screen key copies the capture as PNG and TIFF again. Since macOS 27.2.1 writing
+  an `hs.image` to the pasteboard left only `public.tiff`, and apps that paste PNG got nothing.
+
+## 2026-11-12
+
+### Added
+
+- Cursor keybindings in `cursor/keybindings.json`, linked by `apply.sh` and checked by
+  `capture.sh`: Ctrl+Option+Cmd+1 (then Enter) and Ctrl+Option+Cmd+2 bring back a Claude Code
+  icon missing from the sidebar after Cursor starts. On the card and in `docs/settings.md`.
+
+### Removed
+
+- Middle click pastes (#3, #4): the owner wants the mouse wheel stock. The middle click is
+  each app's own again (open a link in a new tab, close a tab, Ghostty's selection paste).
+
+### Changed
+
+- Scroll over the Dock to change desktop sits behind `DOCK_SCROLL_ENABLED`. It was briefly off
+  (#7) and is on again (#8): it is the one custom wheel behaviour the owner keeps.
+
+## 2026-11-11
+
+### Added
+
+- Private Hammerspoon modules: `hammerspoon/init.lua` loads every `*.lua` in the gitignored
+  `personal/hammerspoon/` last, so machine-only items (a menu bar status for a work tool) stay
+  out of the public config. A failing module raises an alert and does not break the rest.
+
 ## 2026-09-22
 
 Initial setup. The session started as "make the mouse wheel scroll like Windows" and grew into
@@ -87,6 +173,43 @@ went. Added `showSwitchHint`, a panel that sweeps in the direction the desktop c
 have moved, one canvas per display, tunable via `HINT_DURATION` and `HINT_ALPHA`. Since we
 draw it, its speed is ours to choose, unlike the native animation. Measured cost: none, the
 switch still medians 130 ms.
+
+## 2026-11-11, copy and cut in Cursor webviews (Claude Code prompt)
+
+- **Bug fixed**: in Cursor, Ctrl+C / Ctrl+X (and the native Cmd+C / Cmd+X) did nothing inside a
+  webview such as the Claude Code prompt: the clipboard did not change. Paste worked. With
+  "Developer: Toggle Keyboard Shortcuts Troubleshooting" on, Cmd+A reached Cursor's keybinding
+  service and Cmd+C never appeared; clicking Edit > Copy did copy. `clipboardTap` now presses
+  Edit > Copy / Edit > Cut for the apps in `MENU_CLIPBOARD_APPS` (only Cursor) instead of sending
+  the key, unless another process (Spotlight, a Save panel) clearly holds the keyboard.
+  Verified in Cursor: Claude Code prompt (Ctrl+C, Cmd+C, Ctrl+X then Ctrl+V), code editor (select
+  all, and the whole line with an empty selection), integrated terminal (mouse selection and
+  Ctrl+A).
+
+## 2026-11-11, middle click closes Chrome tabs again
+
+- **Bug fixed**: since the middle click became Cmd+V (#3), it no longer closed a tab in Chrome.
+  `middleClickPasteTap` now lets the click through when the pointer is on a browser's tab strip
+  (`MIDDLE_CLICK_TAB_STRIP_APPS`, Chrome: the top 41 px of the window under the pointer) and
+  pastes everywhere else. Accessibility cannot identify a tab (Chrome reports the strip as
+  untitled `AXGroup`s), so it reads only the app and window under the pointer and compares the
+  height. Measured: 1 to 6 ms per click; true on the strip, false on the address bar, the page
+  and other apps.
+
+## 2026-11-10, one clipboard: middle click, Ctrl+V and right-click Paste agree
+
+- **Bug fixed**: in Ghostty the middle click pasted an old selection instead of what had just
+  been copied with a Copy button. Two causes. The middle-click-to-Cmd+V tap (#3) was merged on
+  GitHub but never pulled into the checkout Hammerspoon loads, so Ghostty still handled the
+  click itself. And Ghostty middle-click pastes from its private selection pasteboard: measured
+  before the fix, it held a Dock command from weeks earlier while the clipboard held the
+  command just copied. Pulled and reloaded; `middleClickPasteTap` is running.
+- `copy-on-select = clipboard` in `ghostty/config`: a selection in Ghostty also lands on the
+  system clipboard, so there is one clipboard for every way of pasting.
+
+## 2026-11-09, middle click pastes the clipboard (#3)
+
+- `middleClickPasteTap`: a middle click is Cmd+V in every app. See `docs/settings.md`.
 
 ## 2026-10-16, Update Cursor: a button for keeping Cursor updatable without admin rights
 

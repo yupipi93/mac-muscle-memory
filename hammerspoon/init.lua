@@ -1,6 +1,9 @@
 require("hs.ipc")
 
--- Ajustes rapidos: si el scroll cambia de escritorio al reves, pon SCROLL_INVERT = true.
+-- Ajustes rapidos. De la rueda del raton solo se toca el scroll encima del Dock, que cambia de
+-- escritorio (DOCK_SCROLL_ENABLED; si cambia al reves, SCROLL_INVERT = true). El clic central
+-- es el de cada app desde 2026-11-12, peticion del usuario: no lo remapees.
+local DOCK_SCROLL_ENABLED = true
 local SCROLL_INVERT = false
 local SCROLL_COOLDOWN = 0.28
 local DOCK_FALLBACK_STRIP = 6
@@ -404,7 +407,22 @@ local TILE_KEYS = {
 }
 local OWN_PID = hs.processInfo.processID
 
+-- Con Karabiner-Elements corriendo (2026-12-11) esta tap se aparta: Karabiner convierte Ctrl+flecha
+-- en Option+flecha desde su teclado virtual, y aqui no se distingue de la tecla Windows (Option)
+-- de verdad; las ventanas se movian al saltar palabras. Karabiner se queda la tecla Windows+flecha
+-- y llama a windowKeys por `hs -c`, lo que ademas funciona con la entrada segura puesta.
+karabinerRunning = false
+local function refreshKarabinerRunning()
+    local out = hs.execute("/usr/bin/pgrep -x Karabiner-Core-Service") or ""
+    karabinerRunning = out:match("%d") ~= nil
+end
+refreshKarabinerRunning()
+karabinerTimer = hs.timer.doEvery(15, refreshKarabinerRunning)
+
+windowKeys = { tile = tileWindow, screen = moveWindowToScreen }
+
 tileTap = hs.eventtap.new({ hs.eventtap.event.types.keyDown }, function(event)
+    if karabinerRunning then return false end
     local where = TILE_KEYS[event:getKeyCode()]
     if not where then return false end
     local f = event:getFlags()
@@ -459,6 +477,11 @@ end)
 --
 -- Para recuperar el comportamiento normal en una app basta con volver a ponerla en la lista:
 --   CLIPBOARD_PASSTHROUGH_APPS = { ["Terminal"] = true, ["iTerm2"] = true, ["Cursor"] = true }
+--
+-- Desde 2026-12-11 Karabiner-Elements (karabiner/karabiner.json) hace antes los cambios simples
+-- (Ctrl+C/V/X/Z/A/B, Ctrl+flechas, Ctrl+Retroceso), porque con la entrada segura puesta esta tap
+-- no ve el teclado. Con Karabiner activo aqui solo llegan Cmd+C/X (el menu de Cursor, abajo) y
+-- Ctrl+Shift+V; lo de esta tabla queda de reserva si Karabiner no esta corriendo.
 local CLIPBOARD_REMAP_ENABLED = true
 local CLIPBOARD_PASSTHROUGH_APPS = {}
 
@@ -540,15 +563,69 @@ end
 -- app en primer plano, y fallaba en todo lo que tiene el foco del teclado sin ser esa app:
 -- Spotlight (medido: Ctrl+C copio de Chrome, que estaba detras), los dialogos de Abrir y
 -- Guardar (son otro proceso) y los paneles flotantes como Raycast o 1Password.
+-- Copiar y cortar por el menu Edit en las apps donde Cmd+C / Cmd+X no llegan (2026-11-11).
+--
+-- En Cursor, con el foco dentro de un webview (el cuadro del prompt de Claude Code, por ejemplo),
+-- Cmd+C y Cmd+X no hacen nada: el portapapeles no cambia. Medido con "Developer: Toggle Keyboard
+-- Shortcuts Troubleshooting": Cmd+A llega al servicio de atajos de Cursor y Cmd+C ni aparece.
+-- Cmd+V si funciona. Pulsar Edit > Copy en el menu hace la copia nativa de Electron y funciona
+-- en el webview, en el editor y en el terminal. Asi que en estas apps, en vez de enviar la
+-- tecla, se pulsa el menu. Vale para Ctrl+C (lo de arriba) y tambien para el Cmd+C nativo.
+--
+-- Solo si el foco del teclado es de esa app: con Spotlight o un dialogo de Guardar abiertos
+-- encima, Cursor sigue siendo la app de delante, pero la copia es de ellos.
+local MENU_CLIPBOARD_APPS = {
+    ["Cursor"] = { c = { "Edit", "Copy" }, x = { "Edit", "Cut" } },
+}
+local menuClipboardAX = hs.axuielement.systemWideElement()
+menuClipboardAX:setTimeout(0.2)
+
+-- Devuelve la app y la ruta del menu si la tecla (letra "c" o "x") va por el menu.
+local function menuClipboardTarget(letter)
+    local app = hs.application.frontmostApplication()
+    local paths = app and MENU_CLIPBOARD_APPS[app:name()]
+    local path = paths and paths[letter]
+    if not path then return nil end
+    -- Cursor (Electron) a menudo no contesta a AXFocusedApplication (devuelve nil, medido): sin
+    -- respuesta se da por buena la app de delante. Solo se descarta el menu si el foco es,
+    -- con seguridad, de otro proceso.
+    local ok, focused = pcall(function() return menuClipboardAX:attributeValue("AXFocusedApplication") end)
+    if ok and focused and focused:pid() ~= app:pid() then return nil end
+    return app, path
+end
+
+-- Pulsa el menu fuera de la tap: una llamada de Accessibility dentro del callback puede
+-- tardar lo bastante como para que macOS desactive la tap.
+local function pressMenuLater(app, path)
+    hs.timer.doAfter(0, function() app:selectMenuItem(path) end)
+end
+
+local menuClipboardLetters = {
+    [hs.keycodes.map.c] = "c",
+    [hs.keycodes.map.x] = "x",
+}
+
 clipboardTap = hs.eventtap.new({ hs.eventtap.event.types.keyDown }, function(event)
     if not CLIPBOARD_REMAP_ENABLED then return false end
+
+    local flags = event:getFlags()
+
+    -- Cmd+C / Cmd+X nativos (Alt+C / Alt+X en un teclado de Windows en modo Mac).
+    local letter = menuClipboardLetters[event:getKeyCode()]
+    if letter and flags.cmd and not (flags.ctrl or flags.alt or flags.shift or flags.fn) then
+        local app, path = menuClipboardTarget(letter)
+        if app then
+            pressMenuLater(app, path)
+            return true
+        end
+        return false
+    end
 
     local entry = clipboardShortcuts[event:getKeyCode()]
     if not entry then return false end
 
     -- Ctrl, o Ctrl+Shift. Con Cmd, Alt o Fn encima es otro atajo distinto y no nos corresponde
     -- (salvo fn en las flechas, que siempre la llevan).
-    local flags = event:getFlags()
     local fnMatters = not arrowKeyCodes[event:getKeyCode()]
     if not flags.ctrl or flags.cmd or flags.alt or (fnMatters and flags.fn) then return false end
 
@@ -566,6 +643,13 @@ clipboardTap = hs.eventtap.new({ hs.eventtap.event.types.keyDown }, function(eve
     end
     if type(action) == "table" then
         return true, keyEvents(action[1], action[2])
+    end
+    if action == "c" or action == "x" then
+        local app, path = menuClipboardTarget(action)
+        if app then
+            pressMenuLater(app, path)
+            return true
+        end
     end
     return true, keyEvents({ "cmd" }, action)
 end)
@@ -663,20 +747,137 @@ local function screenshotPath()
     return string.format("%s/Screenshot %s.png", SCREENSHOT_DIR, os.date("%Y-%m-%d at %H.%M.%S"))
 end
 
+-- Autorreparacion (2026-11-26). La copia al portapapeles se rompio tres veces en una semana
+-- (20-nov, 23-nov, 26-nov), las dos primeras por cambios de formato de macOS 27.2.1, la
+-- tercera sin rastro. Por eso ahora cada paso se comprueba, se repara solo si puede, y deja
+-- constancia en ~/Library/Logs/Hammerspoon/screenshots.log para que el siguiente fallo tenga
+-- datos en vez de suposiciones:
+--   1. Tras copiar se lee el portapapeles: si no hay public.png con los mismos bytes que el
+--      fichero, se reintenta, y despues se copia por otra via (osascript, que no usa
+--      hs.pasteboard). Si tampoco, aviso en pantalla.
+--   2. Cada minuto se revisan los permisos (Grabacion de pantalla, Accesibilidad) y la
+--      carpeta; un permiso perdido no se puede reparar desde aqui, pero se avisa.
+--
+-- NO hay nada en la tecla de pegar (2026-11-27). Una tap que vigilaba Ctrl+V / Cmd+V para
+-- reponer la imagen (PR #12) coincidio con que el teclado dejara de pegar capturas en todas
+-- las apps, mientras el boton derecho > Pegar seguia funcionando; con esa tap apagada, Ctrl+V
+-- y Cmd+V volvieron a pegar en la misma prueba. No se llego a ver el mecanismo (la tap no
+-- tocaba el portapapeles), pero no vuelvas a poner codigo en la ruta del pegado sin un A/B.
+local SHOT_LOG = os.getenv("HOME") .. "/Library/Logs/Hammerspoon/screenshots.log"
+local SHOT_LOG_MAX_BYTES = 512 * 1024
+local SHOT_FILE_WAIT_TRIES = 30      -- 30 x 100 ms: lo que puede tardar en verse el fichero
+local SHOT_COPY_TRIES = 3
+
+hs.fs.mkdir(os.getenv("HOME") .. "/Library/Logs/Hammerspoon")
+
+local function shotLog(msg)
+    local size = hs.fs.attributes(SHOT_LOG, "size")
+    if size and size > SHOT_LOG_MAX_BYTES then os.rename(SHOT_LOG, SHOT_LOG .. ".1") end
+    local f = io.open(SHOT_LOG, "a")
+    if not f then return end
+    f:write(os.date("%Y-%m-%d %H:%M:%S "), msg, "\n")
+    f:close()
+end
+
+local function pasteboardTypes()
+    return table.concat(hs.pasteboard.contentTypes() or {}, ",")
+end
+
+local function readFile(path)
+    local f = io.open(path, "rb")
+    if not f then return nil end
+    local data = f:read("a")
+    f:close()
+    return data
+end
+
+-- El portapapeles tiene esta captura si su public.png mide lo mismo que el fichero. Comparar
+-- el tamano basta y no copia megas dentro de la tap.
+local function pasteboardHoldsShot(png)
+    local data = hs.pasteboard.readDataForUTI(nil, "public.png")
+    return data ~= nil and #data == #png
+end
+
+-- Solo public.png, igual que la captura nativa al portapapeles en macOS 27.2.1 (medido
+-- 2026-11-23: screencapture -c deja un unico item con public.png). macOS convierte a TIFF,
+-- JPEG, etc. para quien lo pida. Antes se escribia TIFF (por writeObjects) y PNG detras, y
+-- Cmd+V dejo de pegar en algunas apps aunque el boton derecho > Pegar si funcionaba.
+local function writeShot(png)
+    hs.pasteboard.writeDataForUTI(nil, "public.png", png, false)
+end
+
+-- Segunda via, independiente de hs.pasteboard, por si una actualizacion de macOS o de
+-- Hammerspoon rompe la primera. Asincrona: no bloquea Hammerspoon mientras corre.
+local function copyShotViaOsascript(path, png)
+    local script = 'set the clipboard to (read (POSIX file "' .. path .. '") as «class PNGf»)'
+    runTask("/usr/bin/osascript", { "-e", script }, function(code)
+        if code == 0 and pasteboardHoldsShot(png) then
+            shotLog("REPARADA via osascript | tipos=" .. pasteboardTypes())
+        else
+            shotLog("FALLO copia tambien via osascript (exit " .. tostring(code) .. ") | tipos="
+                .. pasteboardTypes())
+            hs.alert.show("Captura guardada, pero no se ha podido copiar al portapapeles")
+        end
+    end)
+end
+
 -- Si se cancela con Esc, screencapture no escribe nada. En ese caso no se toca el portapapeles:
 -- machacarlo con la captura anterior seria peor que no hacer nada.
 local function copyShotToPasteboard(path, attempt)
     attempt = attempt or 1
     if not hs.fs.attributes(path) then
-        -- El proceso puede terminar una fraccion de segundo antes de que el fichero este
-        -- visible. Se reintenta un par de veces antes de darlo por cancelado.
-        if attempt < 3 then
+        -- El fichero puede verse un poco despues de que el proceso termine. Antes se esperaban
+        -- 0,3 s; ahora hasta 3 s antes de darlo por cancelado.
+        if attempt < SHOT_FILE_WAIT_TRIES then
             hs.timer.doAfter(0.1, function() copyShotToPasteboard(path, attempt + 1) end)
+        else
+            shotLog("sin fichero: cancelada con Esc o screencapture fallo | " .. path)
         end
         return
     end
-    local img = hs.image.imageFromPath(path)
-    if img then hs.pasteboard.writeObjects(img) end
+    local png = readFile(path)
+    if not png or #png == 0 then
+        shotLog("FALLO no se puede leer el fichero | " .. path)
+        return
+    end
+    for try = 1, SHOT_COPY_TRIES do
+        writeShot(png)
+        if pasteboardHoldsShot(png) then
+            shotLog(string.format("copiada (intento %d, %d bytes) | tipos=%s | %s", try, #png,
+                pasteboardTypes(), path))
+            return
+        end
+    end
+    shotLog("FALLO tras " .. SHOT_COPY_TRIES .. " intentos con hs.pasteboard | tipos="
+        .. pasteboardTypes() .. " | probando osascript")
+    copyShotViaOsascript(path, png)
+end
+
+-- Paso 2: permisos y carpeta. Un permiso retirado (una actualizacion de macOS lo hace a veces)
+-- solo lo devuelve una persona en Ajustes del Sistema, asi que se avisa una vez por hora.
+local shotHealthWarnedAt = 0
+
+local function checkScreenshotHealth()
+    local problems = {}
+    if not hs.screenRecordingState() then
+        problems[#problems + 1] = "falta el permiso de Grabacion de pantalla"
+    end
+    if not hs.accessibilityState() then
+        problems[#problems + 1] = "falta el permiso de Accesibilidad"
+    end
+    if not hs.fs.attributes(SCREENSHOT_DIR) then
+        hs.fs.mkdir(SCREENSHOT_DIR)
+        shotLog("REPARADA carpeta de capturas recreada: " .. SCREENSHOT_DIR)
+    end
+    if #problems == 0 then return true end
+    local now = hs.timer.secondsSinceEpoch()
+    if now - shotHealthWarnedAt > 3600 then
+        shotHealthWarnedAt = now
+        local msg = "Capturas: " .. table.concat(problems, " y ") .. " (Ajustes > Privacidad)"
+        shotLog("AVISO " .. msg)
+        hs.alert.show("Hammerspoon. " .. msg, 8)
+    end
+    return false
 end
 
 screenshotTap = hs.eventtap.new({ hs.eventtap.event.types.keyDown }, function(event)
@@ -689,18 +890,46 @@ screenshotTap = hs.eventtap.new({ hs.eventtap.event.types.keyDown }, function(ev
     local flags = event:getFlags()
     if not (flags.cmd and flags.shift) or flags.ctrl or flags.alt or flags.fn then return false end
 
+    screenshotCrop()
+    return true
+end)
+
+-- Recortar, guardar y copiar. Global: desde 2026-12-11 Karabiner-Elements se queda la tecla
+-- Imprimir pantalla (Cmd+Shift+3) y llama a esto con `hs -c 'screenshotCrop()'`, porque con la
+-- entrada segura puesta screenshotTap no ve el teclado. La tap queda de reserva sin Karabiner.
+function screenshotCrop()
     local path = screenshotPath()
     local args = { "-i" }
     if not SCREENSHOT_SOUND then args[#args + 1] = "-x" end
     args[#args + 1] = path
 
-    runTask("/usr/sbin/screencapture", args, function() copyShotToPasteboard(path) end)
-    return true
-end)
+    shotLog("tecla | " .. path)
+    runTask("/usr/sbin/screencapture", args, function(code, _, stderr)
+        if code ~= 0 then
+            shotLog("screencapture exit " .. tostring(code) .. " " .. tostring(stderr or ""):gsub("%s+$", ""))
+        end
+        copyShotToPasteboard(path)
+    end)
+    return path
+end
 
 screenshotTap:start()
 
+checkScreenshotHealth()
+screenshotHealthTimer = hs.timer.doEvery(60, checkScreenshotHealth)
+
+-- Expuesto para probar desde la terminal:
+--   hs -c "return screenshotSelfHeal.copy('<ruta a un png>')"
+--   hs -c "return screenshotSelfHeal.health()"
+screenshotSelfHeal = {
+    copy = copyShotToPasteboard,
+    health = checkScreenshotHealth,
+    viaOsascript = function(path) copyShotViaOsascript(path, readFile(path)) end,
+    log = SHOT_LOG,
+}
+
 -- Cambiar de escritorio haciendo scroll con el raton encima del Dock (estilo Ubuntu).
+-- Con DOCK_SCROLL_ENABLED = false no se crea la tap y la rueda queda como la trae macOS.
 
 local dockAutohide = hs.execute("defaults read com.apple.dock autohide 2>/dev/null"):match("1") ~= nil
 
@@ -733,7 +962,7 @@ end
 
 local lastSwitch = 0
 
-dockScrollTap = hs.eventtap.new({ hs.eventtap.event.types.scrollWheel }, function(event)
+dockScrollTap = DOCK_SCROLL_ENABLED and hs.eventtap.new({ hs.eventtap.event.types.scrollWheel }, function(event)
     if not mouseOverDock() then return false end
 
     local delta = event:getProperty(hs.eventtap.event.properties.scrollWheelEventDeltaAxis1)
@@ -751,9 +980,9 @@ dockScrollTap = hs.eventtap.new({ hs.eventtap.event.types.scrollWheel }, functio
     pressSpaceShortcut(direction)
 
     return true
-end)
+end) or nil
 
-dockScrollTap:start()
+if dockScrollTap then dockScrollTap:start() end
 
 -- Expuesto para probar desde la terminal: hs -c "dockScroll.switch(1)"
 dockScroll = {
@@ -776,15 +1005,91 @@ dockScroll = {
 -- encender. Desde fuera parece que Ctrl+C "a veces" no funciona. Se revisan cada pocos
 -- segundos y se reactivan. Global para que el recolector de basura no se lleve el temporizador.
 tapWatchdog = hs.timer.doEvery(3, function()
-    for _, tap in ipairs({ clipboardTap, tileTap, finderDeleteTap, screenshotTap, dockScrollTap }) do
+    for _, tap in pairs({ clipboardTap, tileTap, finderDeleteTap, screenshotTap, dockScrollTap }) do
         if not tap:isEnabled() then tap:start() end
     end
 end)
+
+-- Entrada segura atascada (2026-11-27 y 11-28): tras bloquear la pantalla, loginwindow a veces
+-- se queda con la entrada segura al desbloquear. Ninguna tap ve el teclado: Ctrl+C/V, mover
+-- ventanas y la captura fallan a la vez sin ningun error. Solo lo arregla una persona
+-- bloqueando y desbloqueando, asi que se avisa con el remedio. Otra app que la retenga mucho
+-- rato (un campo de contrasena, la entrada segura de una terminal) tambien se avisa.
+local SECURE_INPUT_ALERT_EVERY = 600
+local secureInputState = { pid = nil, checks = 0, warnedAt = 0 }
+
+local function secureInputHolder()
+    local out = hs.execute("/usr/sbin/ioreg -d1 -l -w0") or ""
+    if out:find('"CGSSessionScreenIsLocked"=Yes') then return nil, true end
+    local pid = tonumber(out:match('"kCGSSessionSecureInputPID"=(%d+)'))
+    if not pid then return nil, false end
+    local name = (hs.execute("/bin/ps -o comm= -p " .. pid) or ""):match("([^/\n]+)%s*$")
+    return { pid = pid, name = name or ("pid " .. pid) }, false
+end
+
+local function checkSecureInput()
+    if not hs.eventtap.isSecureInputEnabled() then
+        secureInputState.pid, secureInputState.checks = nil, 0
+        return nil
+    end
+    local holder, locked = secureInputHolder()
+    if locked or not holder then return holder end
+    if holder.pid ~= secureInputState.pid then
+        secureInputState.pid, secureInputState.checks = holder.pid, 0
+    end
+    secureInputState.checks = secureInputState.checks + 1
+    local stuckAfter = holder.name == "loginwindow" and 2 or 6
+    local now = hs.timer.secondsSinceEpoch()
+    if secureInputState.checks >= stuckAfter and now - secureInputState.warnedAt > SECURE_INPUT_ALERT_EVERY then
+        secureInputState.warnedAt = now
+        local msg = holder.name == "loginwindow"
+            and "Atajos sin respuesta: macOS dejo la entrada segura puesta. Bloquea y desbloquea la pantalla (Ctrl+Cmd+Q)"
+            or ("Atajos sin respuesta: " .. holder.name .. " tiene la entrada segura (campo de contrasena o ajuste de la app)")
+        shotLog("AVISO entrada segura retenida por " .. holder.name .. " (pid " .. holder.pid .. ")")
+        hs.alert.show(msg, 10)
+    end
+    return holder
+end
+
+secureInputTimer = hs.timer.doEvery(20, checkSecureInput)
+secureInputWatcher = hs.caffeinate.watcher.new(function(event)
+    if event == hs.caffeinate.watcher.screensDidUnlock then
+        secureInputState.warnedAt = 0
+        hs.timer.doAfter(5, checkSecureInput)
+    end
+end)
+secureInputWatcher:start()
+-- Probar: hs -c "return hs.inspect(secureInputCheck())"
+secureInputCheck = checkSecureInput
 
 -- spaceswitch es imprescindible: mueve ventanas entre escritorios y es el respaldo si falta
 -- noswoosh. cliclick ya no se usa en tiempo de ejecucion desde 2026-09-24.
 if not hs.fs.attributes(SPACESWITCH) then
     hs.alert.show("Falta helper/spaceswitch: ejecuta bin/apply.sh del repo")
 else
-    hs.alert.show("Hammerspoon: scroll sobre el Dock cambia de escritorio")
+    hs.alert.show(DOCK_SCROLL_ENABLED and "Hammerspoon: scroll sobre el Dock cambia de escritorio"
+        or "Hammerspoon cargado")
+end
+
+-- Modulos privados opcionales: cada *.lua de <repo>/personal/hammerspoon/ (en .gitignore) se
+-- carga al final, en orden alfabetico, para lo que es solo de esta maquina (rutas propias,
+-- herramientas del trabajo). Un modulo que falla se avisa y no tumba el resto de la config.
+personalModules = {}
+if REPO then
+    local dir = REPO .. "/personal/hammerspoon"
+    if hs.fs.attributes(dir, "mode") == "directory" then
+        local files = {}
+        for f in hs.fs.dir(dir) do
+            if f:match("^[^.].*%.lua$") then table.insert(files, f) end
+        end
+        table.sort(files)
+        for _, f in ipairs(files) do
+            local ok, err = pcall(dofile, dir .. "/" .. f)
+            personalModules[f] = ok and "loaded" or tostring(err)
+            if not ok then
+                print("personal/hammerspoon/" .. f .. ": " .. tostring(err))
+                hs.alert.show("personal/hammerspoon/" .. f .. " no carga: mira la consola")
+            end
+        end
+    end
 end
