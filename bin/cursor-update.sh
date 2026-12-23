@@ -399,7 +399,16 @@ download)
         rm -f "$ZIP"
         fail "The download is damaged and was discarded. Nothing was changed: run it again."
     fi
-    NEW="$STAGE/Cursor.app" ;;
+    # The bundle inside the zip is not always named Cursor.app (3.36.4 ships "Grok Build.app").
+    # Take the one .app it holds, whatever its name: verify_bundle checks what it really is, and
+    # it is installed as Cursor.app.
+    APPS=()
+    for a in "$STAGE"/*.app; do [ -d "$a" ] && APPS+=("$a"); done
+    if [ ${#APPS[@]} -ne 1 ]; then
+        rm -f "$ZIP"
+        fail "The download holds ${#APPS[@]} apps instead of one and was discarded. Nothing was changed."
+    fi
+    NEW="${APPS[0]}" ;;
 copy)
     notify "Copying Cursor $TARGET_VER..."
     ditto "$NEWEST" "$STAGE/Cursor.app" 2>/dev/null || fail "Could not copy $(pretty "$NEWEST"). Nothing was changed."

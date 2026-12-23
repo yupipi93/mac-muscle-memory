@@ -207,7 +207,7 @@ From a terminal (not from Cursor's own terminal, which dies when Cursor quits):
 bin/cursor-update.sh --check     # copies installed, latest build, the plan, admin needed or not
 bin/cursor-update.sh --dry-run   # also prepare and verify the new bundle; change nothing
 bin/cursor-update.sh             # do it
-tests/cursor-update.test.sh      # 19 scenarios on fake apps, failures injected at every step
+tests/cursor-update.test.sh      # 21 scenarios on fake apps, failures injected at every step
 ```
 
 The tests build stay-open AppleScript applets as fake Cursors in a temporary folder (paths with

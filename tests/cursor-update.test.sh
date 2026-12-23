@@ -18,6 +18,9 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SUT="$REPO/bin/cursor-update.sh"
 FAKE_ID="test.mac-muscle-memory.fake-cursor"
 ROOT="$(mktemp -d "${TMPDIR:-/tmp}/cursor update test.XXXXXX")"
+# ps shows the physical path (/private/var/..., no double slash). With any other spelling the fake
+# apps are never found: checks fail and the apps stay open in the Dock.
+ROOT="$(cd "$ROOT" && pwd -P)"
 FEEDDIR="$(mktemp -d "${TMPDIR:-/tmp}/cursor-update-feed.XXXXXX")"
 TPL="$ROOT/templates"
 PASS=0 FAILS=0 S="" RC=0
@@ -113,10 +116,18 @@ cleanup() {
     rm -rf "$ROOT" "$FEEDDIR"
 }
 trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 for v in 1.0 1.1 1.2 1.3; do make_template "$v"; done
 ditto -c -k --keepParent "$TPL/1.2/Cursor.app" "$FEEDDIR/Cursor-1.2.zip"
 printf 'not a zip' >"$FEEDDIR/Cursor-9.9.zip"
+# Cursor 3.36.4 shipped its bundle as "Grok Build.app": the name inside the zip may change.
+mkdir -p "$FEEDDIR/renamed" && ditto "$TPL/1.3/Cursor.app" "$FEEDDIR/renamed/Grok Build.app"
+ditto -c -k --keepParent "$FEEDDIR/renamed/Grok Build.app" "$FEEDDIR/Cursor-1.3.zip"
+mkdir -p "$FEEDDIR/two" && ditto "$TPL/1.3/Cursor.app" "$FEEDDIR/two/A.app" && ditto "$TPL/1.3/Cursor.app" "$FEEDDIR/two/B.app"
+ditto -c -k "$FEEDDIR/two" "$FEEDDIR/Cursor-8.8.zip"
 
 # --- scenarios ------------------------------------------------------------------------------------
 setup "two copies, the user's one running, update available (this Mac on 2026-10-16)"
@@ -135,6 +146,21 @@ old="$(pid_of "$CU_USER_APP")"
 run
 expect_installed 1.2
 check "the old Cursor process was closed, not left running" ne "$(alive "$old" && echo alive)" alive
+
+setup "download whose bundle is not named Cursor.app (3.36.4 on 2026-12-23)"
+export CU_FEED_JSON="$(feed_json 1.3)"
+place 1.0 "$CU_SYSTEM_APP"; place 1.1 "$CU_USER_APP"; start "$CU_USER_APP"
+run
+expect_installed 1.3
+check "installed under the name Cursor.app, not the zip's name" eq "$(ls "$(dirname "$CU_USER_APP")")" Cursor.app
+
+setup "download with two apps inside: refused before anything changes"
+export CU_FEED_JSON='{"url":"file://'"$FEEDDIR"'/Cursor-8.8.zip","name":"8.8"}'
+place 1.0 "$CU_SYSTEM_APP"; place 1.1 "$CU_USER_APP"; start "$CU_USER_APP"
+sys="$(ino "$CU_SYSTEM_APP")" usr="$(ino "$CU_USER_APP")"
+run
+expect_untouched "$sys" "$usr" user
+check "said why" has "holds 2 apps"
 
 setup "Cursor running from /Applications (the original state)"
 place 1.1 "$CU_SYSTEM_APP"; start "$CU_SYSTEM_APP"
